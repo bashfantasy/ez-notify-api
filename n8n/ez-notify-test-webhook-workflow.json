@@ -1,0 +1,37 @@
+{
+  "name": "EZ-Notify Test Dispatch Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ez-notify-test",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook ez-notify-test",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst cfg = body.channelConfig || {};\nconst channels = body.channels || ['line'];\nconst results = {};\n\nif (channels.includes('line')) {\n  const token = cfg.line?.channelAccessToken;\n  const to = cfg.line?.targetUserId;\n  if (!token || !to) throw new Error('LINE channelAccessToken or targetUserId missing in Settings');\n  await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://api.line.me/v2/bot/message/push',\n    headers: {\n      'Content-Type': 'application/json',\n      'Authorization': `Bearer ${token}`,\n    },\n    body: { to, messages: body.lineFlexMessages },\n    json: true,\n  });\n  results.line = 'ok';\n}\n\nif (channels.includes('telegram')) {\n  const botToken = cfg.telegram?.botToken;\n  const chatId = cfg.telegram?.chatId;\n  if (!botToken || !chatId) throw new Error('Telegram botToken or chatId missing in Settings');\n  await this.helpers.httpRequest({\n    method: 'POST',\n    url: `https://api.telegram.org/bot${botToken}/sendMessage`,\n    body: { chat_id: chatId, text: body.message },\n    json: true,\n  });\n  results.telegram = 'ok';\n}\n\nreturn [{ json: { ok: true, results } }];"
+      },
+      "id": "test-dispatch-code",
+      "name": "Send Test Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 300]
+    }
+  ],
+  "connections": {
+    "Webhook ez-notify-test": {
+      "main": [[{ "node": "Send Test Notification", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "Asia/Taipei"
+  }
+}

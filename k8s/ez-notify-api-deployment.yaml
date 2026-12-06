@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ez-notify-api
+  namespace: nestjs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ez-notify-api
+  template:
+    metadata:
+      labels:
+        app: ez-notify-api
+    spec:
+      containers:
+        - name: ez-notify-api
+          image: ghcr.io/bashfantasy/ez-notify-api:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: PORT
+              value: "3000"
+            - name: CORS_ORIGINS
+              value: "https://ez-notify.netlify.app"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ez-notify-api-secret
+                  key: DATABASE_URL
+            - name: SETTINGS_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ez-notify-api-secret
+                  key: SETTINGS_ENCRYPTION_KEY
+            - name: LINE_LOGIN_CHANNEL_ID
+              valueFrom:
+                secretKeyRef:
+                  name: ez-notify-api-secret
+                  key: LINE_LOGIN_CHANNEL_ID
+            - name: OWNER_LINE_USER_ID
+              valueFrom:
+                secretKeyRef:
+                  name: ez-notify-api-secret
+                  key: OWNER_LINE_USER_ID
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi

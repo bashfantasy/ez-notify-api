@@ -1,0 +1,29 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ez-notify-api
+  namespace: nestjs
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: ez-notify-api.lifeops.cc
+      http:
+        paths:
+          - path: /api/v1/scheduler
+            pathType: Prefix
+            backend:
+              service:
+                name: ez-notify-scheduler-block
+                port:
+                  number: 80
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ez-notify-api
+                port:
+                  number: 3000
+  tls:
+    - hosts:
+        - ez-notify-api.lifeops.cc
+      secretName: lifeops-origin-tls

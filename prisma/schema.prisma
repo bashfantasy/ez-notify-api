@@ -1,0 +1,121 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RecurrenceType {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum DeliveryStatus {
+  CLAIMED
+  SENT
+  FAILED
+}
+
+model AppSetting {
+  key            String   @id @db.VarChar(120)
+  category       String   @db.VarChar(60)
+  label          String   @db.VarChar(120)
+  description    String   @default("")
+  isSecret       Boolean  @default(false) @map("is_secret")
+  valuePlain     String?  @map("value_plain")
+  valueEncrypted String?  @map("value_encrypted")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("app_settings")
+}
+
+model Bizcard {
+  id        String          @id @default(uuid()) @db.Uuid
+  slug      String          @unique @db.VarChar(60)
+  sortOrder Int             @default(0) @map("sort_order")
+  imgUrl    String          @default("") @map("img_url")
+  headStr   String          @default("") @map("head_str") @db.VarChar(200)
+  bodyStr   String          @default("") @map("body_str")
+  headColor String          @default("#111111") @map("head_color") @db.VarChar(32)
+  bodyColor String          @default("#444444") @map("body_color") @db.VarChar(32)
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  buttons   BizcardButton[]
+
+  @@map("bizcards")
+}
+
+model BizcardButton {
+  id        String  @id @default(uuid()) @db.Uuid
+  bizcardId String  @map("bizcard_id") @db.Uuid
+  slug      String  @db.VarChar(60)
+  sortOrder Int     @default(0) @map("sort_order")
+  label     String  @default("") @db.VarChar(120)
+  value     String  @default("")
+  behavior  String  @default("hide") @db.VarChar(32)
+  color     String  @default("#00B900") @db.VarChar(32)
+  bizcard   Bizcard @relation(fields: [bizcardId], references: [id], onDelete: Cascade)
+
+  @@unique([bizcardId, slug])
+  @@map("bizcard_buttons")
+}
+
+model CustomizeCard {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(160)
+  flexJson  Json     @map("flex_json")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("customize_cards")
+}
+
+model ScheduledEvent {
+  id                 String          @id @default(uuid()) @db.Uuid
+  message            String
+  imgUrl             String?         @map("img_url")
+  startDate          String          @map("start_date") @db.VarChar(10)
+  notifyTime         String          @map("notify_time") @db.VarChar(5)
+  timezone           String          @default("Asia/Taipei") @db.VarChar(64)
+  recurrenceType     RecurrenceType  @default(NONE) @map("recurrence_type")
+  recurrenceInterval Int             @default(1) @map("recurrence_interval")
+  endDate            String?         @map("end_date") @db.VarChar(10)
+  channels           String[]        @default([])
+  isActive           Boolean         @default(true) @map("is_active")
+  nextRunAt          DateTime?       @map("next_run_at") @db.Timestamptz(6)
+  lastNotifiedAt     DateTime?       @map("last_notified_at") @db.Timestamptz(6)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deliveries         EventDelivery[]
+
+  @@index([isActive, nextRunAt])
+  @@map("scheduled_events")
+}
+
+model EventDelivery {
+  id             String         @id @default(uuid()) @db.Uuid
+  eventId        String         @map("event_id") @db.Uuid
+  scheduledFor   DateTime       @map("scheduled_for") @db.Timestamptz(6)
+  status         DeliveryStatus @default(CLAIMED)
+  channelResults Json?          @map("channel_results")
+  errorMessage   String?        @map("error_message")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt    DateTime?      @map("completed_at") @db.Timestamptz(6)
+  event          ScheduledEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, scheduledFor])
+  @@index([eventId, createdAt])
+  @@map("event_deliveries")
+}
+
+model SystemNote {
+  slug        String   @id @db.VarChar(60)
+  contentHtml String   @default("") @map("content_html")
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("system_notes")
+}

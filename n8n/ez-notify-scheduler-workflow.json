@@ -1,0 +1,109 @@
+{
+  "name": "EZ-Notify Scheduled Dispatcher",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ez-notify-api.nestjs.svc.cluster.local:3000/api/v1/scheduler/claim-due",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Api-Key",
+              "value": "={{ $env.EZ_NOTIFY_INTERNAL_API_KEY || 'REPLACE_WITH_KEY_FROM_SETTINGS_PAGE' }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "claim-due",
+      "name": "Claim Due Events",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst events = resp.events || [];\nconst channelConfig = resp.channelConfig || {};\nreturn events.map(ev => ({ json: { ...ev, channelConfig } }));"
+      },
+      "id": "expand-events",
+      "name": "Expand Claimed Events",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\nfor (const item of $input.all()) {\n  const ev = item.json;\n  const cfg = ev.channelConfig || {};\n  const channels = ev.channels || ['line'];\n  const channelResults = {};\n  const errors = [];\n\n  if (channels.includes('line')) {\n    try {\n      const token = cfg.line?.channelAccessToken;\n      const to = cfg.line?.targetUserId;\n      if (!token || !to) throw new Error('LINE token or targetUserId missing');\n      await this.helpers.httpRequest({\n        method: 'POST',\n        url: 'https://api.line.me/v2/bot/message/push',\n        headers: {\n          'Content-Type': 'application/json',\n          'Authorization': `Bearer ${token}`,\n        },\n        body: { to, messages: ev.lineFlexMessages },\n        json: true,\n      });\n      channelResults.line = 'ok';\n    } catch (e) {\n      channelResults.line = `error: ${e.message}`;\n      errors.push(`line: ${e.message}`);\n    }\n  }\n\n  if (channels.includes('telegram')) {\n    try {\n      const botToken = cfg.telegram?.botToken;\n      const chatId = cfg.telegram?.chatId;\n      if (!botToken || !chatId) throw new Error('Telegram botToken or chatId missing');\n      const endpoint = ev.imgUrl ? 'sendPhoto' : 'sendMessage';\n      const body = ev.imgUrl\n        ? { chat_id: chatId, photo: ev.imgUrl, caption: ev.message }\n        : { chat_id: chatId, text: ev.message };\n      await this.helpers.httpRequest({\n        method: 'POST',\n        url: `https://api.telegram.org/bot${botToken}/${endpoint}`,\n        body,\n        json: true,\n      });\n      channelResults.telegram = 'ok';\n    } catch (e) {\n      channelResults.telegram = `error: ${e.message}`;\n      errors.push(`telegram: ${e.message}`);\n    }\n  }\n\n  if (channels.includes('email')) {\n    channelResults.email = 'configure-smtp-node-if-enabled';\n  }\n\n  const anySucceeded = Object.values(channelResults).some(v => v === 'ok');\n  results.push({\n    json: {\n      deliveryId: ev.deliveryId,\n      status: anySucceeded && errors.length === 0 ? 'SENT' : anySucceeded ? 'SENT' : 'FAILED',\n      channelResults,\n      errorMessage: errors.length > 0 ? errors.join('; ') : undefined,\n    },\n  });\n}\nreturn results;"
+      },
+      "id": "dispatch-channels",
+      "name": "Dispatch Multi-Channel",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://ez-notify-api.nestjs.svc.cluster.local:3000/api/v1/scheduler/deliveries/{{ $json.deliveryId }}/result",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Api-Key",
+              "value": "={{ $env.EZ_NOTIFY_INTERNAL_API_KEY || 'REPLACE_WITH_KEY_FROM_SETTINGS_PAGE' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: $json.status, channelResults: $json.channelResults, errorMessage: $json.errorMessage }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "report-result",
+      "name": "Report Delivery Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1160, 300]
+    }
+  ],
+  "connections": {
+    "Every 5 Minutes": {
+      "main": [[{ "node": "Claim Due Events", "type": "main", "index": 0 }]]
+    },
+    "Claim Due Events": {
+      "main": [[{ "node": "Expand Claimed Events", "type": "main", "index": 0 }]]
+    },
+    "Expand Claimed Events": {
+      "main": [[{ "node": "Dispatch Multi-Channel", "type": "main", "index": 0 }]]
+    },
+    "Dispatch Multi-Channel": {
+      "main": [[{ "node": "Report Delivery Result", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "Asia/Taipei"
+  }
+}
