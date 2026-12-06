@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   createCipheriv,
   createDecipheriv,
@@ -10,11 +10,15 @@ const CIPHER_PREFIX = 'v1';
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
 
+export const ENCRYPTION_KEY_TOKEN = Symbol('ENCRYPTION_KEY_TOKEN');
+
 @Injectable()
 export class EncryptionService {
   private readonly key: Buffer;
 
-  constructor(rawKey?: string) {
+  constructor(
+    @Optional() @Inject(ENCRYPTION_KEY_TOKEN) rawKey?: string,
+  ) {
     const secret = rawKey ?? process.env['SETTINGS_ENCRYPTION_KEY'];
     if (!secret || secret.trim().length < 16) {
       throw new Error(

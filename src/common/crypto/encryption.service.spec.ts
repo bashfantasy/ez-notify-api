@@ -1,9 +1,24 @@
 import { randomBytes } from 'node:crypto';
+import { Test } from '@nestjs/testing';
 import { EncryptionService } from './encryption.service.js';
 
 describe('EncryptionService', () => {
   const keyA = randomBytes(32).toString('base64');
   const keyB = randomBytes(32).toString('base64');
+
+  it('resolves cleanly inside a NestJS DI container via SETTINGS_ENCRYPTION_KEY env', async () => {
+    const prev = process.env['SETTINGS_ENCRYPTION_KEY'];
+    process.env['SETTINGS_ENCRYPTION_KEY'] = keyA;
+    try {
+      const moduleRef = await Test.createTestingModule({
+        providers: [EncryptionService],
+      }).compile();
+      const svc = moduleRef.get(EncryptionService);
+      expect(svc.decrypt(svc.encrypt('di-ok'))).toBe('di-ok');
+    } finally {
+      process.env['SETTINGS_ENCRYPTION_KEY'] = prev;
+    }
+  });
 
   it('encrypts and decrypts UTF-8 secrets cleanly with random IV', () => {
     const svc = new EncryptionService(keyA);
