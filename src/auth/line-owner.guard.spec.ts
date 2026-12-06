@@ -61,17 +61,20 @@ describe('LineOwnerGuard', () => {
     );
   });
 
-  it('rejects non-owner LINE ID Token (JWT) with 403', async () => {
+  it('rejects non-owner LINE ID Token with 403 after access-token fallback', async () => {
     const reflector = {
       getAllAndOverride: vi.fn(() => false),
     } as unknown as Reflector;
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        sub: 'U_STRANGER_999',
-        exp: Math.floor(Date.now() / 1000) + 3600,
-      }),
-    }) as unknown as typeof fetch;
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false }) // access token verify fails
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          sub: 'U_STRANGER_999',
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        }),
+      }) as unknown as typeof fetch;
 
     const guard = new LineOwnerGuard(reflector);
     const { ctx } = createMockContext('Bearer hdr.payload.sig');
@@ -81,19 +84,22 @@ describe('LineOwnerGuard', () => {
     );
   });
 
-  it('allows configured owner with valid LINE ID Token (JWT)', async () => {
+  it('allows configured owner with valid LINE ID Token via fallback', async () => {
     const reflector = {
       getAllAndOverride: vi.fn(() => false),
     } as unknown as Reflector;
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        sub: 'U_OWNER_123',
-        name: 'Stanley',
-        picture: 'https://example.com/pic.jpg',
-        exp: Math.floor(Date.now() / 1000) + 3600,
-      }),
-    }) as unknown as typeof fetch;
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false }) // access token verify fails
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          sub: 'U_OWNER_123',
+          name: 'Stanley',
+          picture: 'https://example.com/pic.jpg',
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        }),
+      }) as unknown as typeof fetch;
 
     const guard = new LineOwnerGuard(reflector);
     const { ctx, req } = createMockContext('Bearer hdr.owner.sig');
@@ -106,7 +112,7 @@ describe('LineOwnerGuard', () => {
     });
   });
 
-  it('allows configured owner with long-lived LINE Access Token', async () => {
+  it('allows configured owner with 3-part JWT LINE Access Token', async () => {
     const reflector = {
       getAllAndOverride: vi.fn(() => false),
     } as unknown as Reflector;
@@ -129,7 +135,9 @@ describe('LineOwnerGuard', () => {
       }) as unknown as typeof fetch;
 
     const guard = new LineOwnerGuard(reflector);
-    const { ctx, req } = createMockContext('Bearer opaque_access_token_xyz');
+    const { ctx, req } = createMockContext(
+      'Bearer eyJhbGci.eyJjbGllbnRfaWQi.signature',
+    );
 
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
     expect(req.owner).toEqual({
@@ -143,16 +151,19 @@ describe('LineOwnerGuard', () => {
     const reflector = {
       getAllAndOverride: vi.fn(() => false),
     } as unknown as Reflector;
-    global.fetch = vi.fn().mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        client_id: '9999999999',
-        expires_in: 43200,
-      }),
-    }) as unknown as typeof fetch;
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          client_id: '9999999999',
+          expires_in: 43200,
+        }),
+      })
+      .mockResolvedValueOnce({ ok: false }) as unknown as typeof fetch;
 
     const guard = new LineOwnerGuard(reflector);
-    const { ctx } = createMockContext('Bearer foreign_access_token');
+    const { ctx } = createMockContext('Bearer eyJ.foreign.sig');
 
     await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(
       UnauthorizedException,

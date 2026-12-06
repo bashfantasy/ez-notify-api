@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -40,6 +41,7 @@ interface LineProfileResponse {
 
 @Injectable()
 export class LineOwnerGuard implements CanActivate {
+  private readonly logger = new Logger(LineOwnerGuard.name);
   private readonly cache = new Map<string, CachedVerification>();
 
   constructor(private readonly reflector: Reflector) {}
@@ -101,23 +103,33 @@ export class LineOwnerGuard implements CanActivate {
       return cached.owner;
     }
 
-    const isJwt = token.split('.').length === 3;
-    const result = isJwt
-      ? await this.verifyIdToken(token, channelId, now)
-      : await this.verifyAccessToken(token, channelId, now);
-
-    if (result.expiresAtMs > now) {
-      this.cache.set(token, result);
+    // LINE v2.1 Access Tokens are also 3-segment JWTs, so try Access Token
+    // verification first and fall back to ID Token verification.
+    const accessResult = await this.tryVerifyAccessToken(token, channelId, now);
+    if (accessResult) {
+      if (accessResult.expiresAtMs > now) {
+        this.cache.set(token, accessResult);
+      }
+      return accessResult.owner;
     }
 
-    return result.owner;
+    const idResult = await this.tryVerifyIdToken(token, channelId, now);
+    if (idResult) {
+      if (idResult.expiresAtMs > now) {
+        this.cache.set(token, idResult);
+      }
+      return idResult.owner;
+    }
+
+    this.logger.warn('LINE token verification failed for both Access Token and ID Token');
+    throw new UnauthorizedException('Invalid or expired LINE Token');
   }
 
-  private async verifyIdToken(
+  private async tryVerifyIdToken(
     idToken: string,
     channelId: string,
     now: number,
-  ): Promise<CachedVerification> {
+  ): Promise<CachedVerification | null> {
     const body = new URLSearchParams({
       id_token: idToken,
       client_id: channelId,
@@ -132,16 +144,16 @@ export class LineOwnerGuard implements CanActivate {
         signal: AbortSignal.timeout(8000),
       });
     } catch {
-      throw new UnauthorizedException('Unable to reach LINE verification API');
+      return null;
     }
 
     if (!response.ok) {
-      throw new UnauthorizedException('Invalid or expired LINE ID Token');
+      return null;
     }
 
     const data = (await response.json()) as LineIdVerifyResponse;
     if (!data.sub) {
-      throw new UnauthorizedException('LINE ID Token missing subject');
+      return null;
     }
 
     const expMs = data.exp ? data.exp * 1000 : now + 5 * 60 * 1000;
@@ -155,11 +167,11 @@ export class LineOwnerGuard implements CanActivate {
     };
   }
 
-  private async verifyAccessToken(
+  private async tryVerifyAccessToken(
     accessToken: string,
     channelId: string,
     now: number,
-  ): Promise<CachedVerification> {
+  ): Promise<CachedVerification | null> {
     let verifyResp: Response;
     try {
       verifyResp = await fetch(
@@ -170,11 +182,11 @@ export class LineOwnerGuard implements CanActivate {
         },
       );
     } catch {
-      throw new UnauthorizedException('Unable to reach LINE verification API');
+      return null;
     }
 
     if (!verifyResp.ok) {
-      throw new UnauthorizedException('Invalid or expired LINE Access Token');
+      return null;
     }
 
     const verifyData = (await verifyResp.json()) as LineAccessVerifyResponse;
@@ -183,9 +195,7 @@ export class LineOwnerGuard implements CanActivate {
       typeof verifyData.expires_in !== 'number' ||
       verifyData.expires_in <= 0
     ) {
-      throw new UnauthorizedException(
-        'LINE Access Token channel mismatch or expired',
-      );
+      return null;
     }
 
     let profileResp: Response;
@@ -196,16 +206,16 @@ export class LineOwnerGuard implements CanActivate {
         signal: AbortSignal.timeout(8000),
       });
     } catch {
-      throw new UnauthorizedException('Unable to reach LINE profile API');
+      return null;
     }
 
     if (!profileResp.ok) {
-      throw new UnauthorizedException('Failed to fetch LINE user profile');
+      return null;
     }
 
     const profile = (await profileResp.json()) as LineProfileResponse;
     if (!profile.userId) {
-      throw new UnauthorizedException('LINE profile missing userId');
+      return null;
     }
 
     const ttlMs = Math.min(verifyData.expires_in * 1000, 5 * 60 * 1000);
