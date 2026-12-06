@@ -46,10 +46,7 @@ export interface DispatchChannelConfig {
     chatId: string | null;
   };
   email: {
-    smtpHost: string | null;
-    smtpPort: number;
-    smtpUser: string | null;
-    smtpPass: string | null;
+    resendApiKey: string | null;
     from: string | null;
     to: string | null;
   };
@@ -160,9 +157,9 @@ export class SettingsService implements OnModuleInit {
         }
         return {
           key: row.key,
-          category: row.category,
-          label: row.label,
-          description: row.description,
+          category: def.category,
+          label: def.label,
+          description: def.description,
           isSecret: true,
           value: EncryptionService.maskSecret(decrypted),
           hasValue: Boolean(decrypted && decrypted.length > 0),
@@ -173,9 +170,9 @@ export class SettingsService implements OnModuleInit {
       const plain = row.valuePlain ?? '';
       return {
         key: row.key,
-        category: row.category,
-        label: row.label,
-        description: row.description,
+        category: def.category,
+        label: def.label,
+        description: def.description,
         isSecret: false,
         value: plain,
         hasValue: plain.length > 0,
@@ -298,11 +295,6 @@ export class SettingsService implements OnModuleInit {
       .map((c) => c.trim().toLowerCase())
       .filter((c) => ['line', 'telegram', 'email'].includes(c));
 
-    const smtpPort = Number.parseInt(
-      map.get(SETTING_KEYS.EMAIL_SMTP_PORT) ?? '587',
-      10,
-    );
-
     return {
       defaultChannels: defaultChannels.length > 0 ? defaultChannels : ['line'],
       defaultImageUrl: map.get(SETTING_KEYS.APP_DEFAULT_IMAGE_URL) ?? '',
@@ -317,10 +309,7 @@ export class SettingsService implements OnModuleInit {
         chatId: map.get(SETTING_KEYS.TELEGRAM_CHAT_ID) ?? null,
       },
       email: {
-        smtpHost: map.get(SETTING_KEYS.EMAIL_SMTP_HOST) ?? null,
-        smtpPort: Number.isNaN(smtpPort) ? 587 : smtpPort,
-        smtpUser: map.get(SETTING_KEYS.EMAIL_SMTP_USER) ?? null,
-        smtpPass: map.get(SETTING_KEYS.EMAIL_SMTP_PASS) ?? null,
+        resendApiKey: map.get(SETTING_KEYS.EMAIL_RESEND_API_KEY) ?? null,
         from: map.get(SETTING_KEYS.EMAIL_FROM) ?? null,
         to: map.get(SETTING_KEYS.EMAIL_TO) ?? null,
       },

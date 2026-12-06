@@ -10,10 +10,7 @@ describe('SchedulerService', () => {
     line: { channelAccessToken: 'tok-line', targetUserId: 'U_OWNER' },
     telegram: { botToken: null, chatId: null },
     email: {
-      smtpHost: null,
-      smtpPort: 587,
-      smtpUser: null,
-      smtpPass: null,
+      resendApiKey: null,
       from: null,
       to: null,
     },
