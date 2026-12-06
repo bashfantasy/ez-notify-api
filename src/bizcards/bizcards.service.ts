@@ -48,6 +48,8 @@ export interface ImportBizcardPayload {
   }>;
 }
 
+const MAX_BIZCARDS = 12;
+
 const DEFAULT_CARDS = [
   { slug: 'card1', sortOrder: 1, headStr: '我的電子名片 1' },
   { slug: 'card2', sortOrder: 2, headStr: '我的電子名片 2' },
@@ -110,6 +112,61 @@ export class BizcardsService implements OnModuleInit {
       },
     });
     return { bizcards: cards };
+  }
+
+  async createCard(headStr?: string) {
+    const existing = await this.prisma.bizcard.findMany({
+      orderBy: { sortOrder: 'asc' },
+      select: { slug: true, sortOrder: true },
+    });
+
+    if (existing.length >= MAX_BIZCARDS) {
+      throw new BadRequestException(
+        `最多只能建立 ${MAX_BIZCARDS} 張電子名片（LINE Flex Carousel 上限）`,
+      );
+    }
+
+    const usedSlugs = new Set(existing.map((c) => c.slug));
+    let nextNum = existing.length + 1;
+    while (usedSlugs.has(`card${nextNum}`)) {
+      nextNum++;
+    }
+    const slug = `card${nextNum}`;
+    const maxOrder = existing.reduce((m, c) => Math.max(m, c.sortOrder), 0);
+
+    const created = await this.prisma.bizcard.create({
+      data: {
+        slug,
+        sortOrder: maxOrder + 1,
+        imgUrl: '',
+        headStr: headStr?.trim() || `我的電子名片 ${nextNum}`,
+        bodyStr: '請編輯您的名片簡介內容',
+        headColor: '#111111',
+        bodyColor: '#555555',
+        buttons: {
+          create: DEFAULT_BUTTONS.map((b) => ({ ...b })),
+        },
+      },
+      include: {
+        buttons: { orderBy: { sortOrder: 'asc' } },
+      },
+    });
+
+    const listResult = await this.list();
+    return { ...listResult, created };
+  }
+
+  async deleteCard(id: string) {
+    const count = await this.prisma.bizcard.count();
+    if (count <= 1) {
+      throw new BadRequestException('至少需保留 1 張電子名片');
+    }
+    const existing = await this.prisma.bizcard.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException(`Bizcard ${id} not found`);
+    }
+    await this.prisma.bizcard.delete({ where: { id } });
+    return this.list();
   }
 
   async updateCard(id: string, input: UpdateBizcardInput) {

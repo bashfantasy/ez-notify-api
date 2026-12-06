@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -9,6 +10,12 @@ import {
 } from '@nestjs/common';
 import { IsIn, IsOptional, IsString } from 'class-validator';
 import { BizcardsService } from './bizcards.service.js';
+
+class CreateBizcardDto {
+  @IsOptional()
+  @IsString()
+  headStr?: string;
+}
 
 class UpdateBizcardDto {
   @IsOptional()
@@ -57,6 +64,16 @@ export class BizcardsController {
   @Get()
   async list() {
     return this.bizcardsService.list();
+  }
+
+  @Post()
+  async create(@Body() dto: CreateBizcardDto) {
+    return this.bizcardsService.createCard(dto.headStr);
+  }
+
+  @Delete(':id')
+  async remove(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.bizcardsService.deleteCard(id);
   }
 
   @Put(':id')
