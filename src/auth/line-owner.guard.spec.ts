@@ -61,7 +61,7 @@ describe('LineOwnerGuard', () => {
     );
   });
 
-  it('rejects non-owner LINE user with 403', async () => {
+  it('rejects non-owner LINE ID Token (JWT) with 403', async () => {
     const reflector = {
       getAllAndOverride: vi.fn(() => false),
     } as unknown as Reflector;
@@ -74,14 +74,14 @@ describe('LineOwnerGuard', () => {
     }) as unknown as typeof fetch;
 
     const guard = new LineOwnerGuard(reflector);
-    const { ctx } = createMockContext('Bearer valid-stranger-token');
+    const { ctx } = createMockContext('Bearer hdr.payload.sig');
 
     await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
   });
 
-  it('allows configured owner and attaches owner profile to request', async () => {
+  it('allows configured owner with valid LINE ID Token (JWT)', async () => {
     const reflector = {
       getAllAndOverride: vi.fn(() => false),
     } as unknown as Reflector;
@@ -96,7 +96,7 @@ describe('LineOwnerGuard', () => {
     }) as unknown as typeof fetch;
 
     const guard = new LineOwnerGuard(reflector);
-    const { ctx, req } = createMockContext('Bearer valid-owner-token');
+    const { ctx, req } = createMockContext('Bearer hdr.owner.sig');
 
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
     expect(req.owner).toEqual({
@@ -104,5 +104,58 @@ describe('LineOwnerGuard', () => {
       name: 'Stanley',
       picture: 'https://example.com/pic.jpg',
     });
+  });
+
+  it('allows configured owner with long-lived LINE Access Token', async () => {
+    const reflector = {
+      getAllAndOverride: vi.fn(() => false),
+    } as unknown as Reflector;
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          client_id: '1657367397',
+          expires_in: 43200,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          userId: 'U_OWNER_123',
+          displayName: 'Stanley',
+          pictureUrl: 'https://example.com/pic.jpg',
+        }),
+      }) as unknown as typeof fetch;
+
+    const guard = new LineOwnerGuard(reflector);
+    const { ctx, req } = createMockContext('Bearer opaque_access_token_xyz');
+
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+    expect(req.owner).toEqual({
+      userId: 'U_OWNER_123',
+      name: 'Stanley',
+      picture: 'https://example.com/pic.jpg',
+    });
+  });
+
+  it('rejects LINE Access Token from a different channel with 401', async () => {
+    const reflector = {
+      getAllAndOverride: vi.fn(() => false),
+    } as unknown as Reflector;
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        client_id: '9999999999',
+        expires_in: 43200,
+      }),
+    }) as unknown as typeof fetch;
+
+    const guard = new LineOwnerGuard(reflector);
+    const { ctx } = createMockContext('Bearer foreign_access_token');
+
+    await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
   });
 });
