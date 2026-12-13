@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -45,5 +46,10 @@ export class SchedulerController {
     @Body() dto: ReportDeliveryResultDto,
   ) {
     return this.schedulerService.reportDeliveryResult(deliveryId, dto);
+  }
+
+  @Get('n8n-config')
+  async getN8nConfig() {
+    return this.schedulerService.getN8nIntegrationConfig();
   }
 }

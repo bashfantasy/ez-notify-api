@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { SETTING_KEYS } from '../settings/settings.constants.js';
 import { buildEventFlexMessage } from '../events/flex-message.util.js';
 import {
   computeNextRunAt,
@@ -151,6 +152,15 @@ export class SchedulerService {
         nextRunAt: updatedEvent.nextRunAt?.toISOString() ?? null,
         lastNotifiedAt: updatedEvent.lastNotifiedAt?.toISOString() ?? null,
       },
+    };
+  }
+
+  async getN8nIntegrationConfig() {
+    const scrapeDoApiKey = await this.settingsService.getDecryptedValue(
+      SETTING_KEYS.N8N_SCRAPE_DO_API_KEY,
+    );
+    return {
+      scrapeDoApiKey: scrapeDoApiKey ?? null,
     };
   }
 }

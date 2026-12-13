@@ -140,4 +140,13 @@ describe('SchedulerService', () => {
     expect(resOnce.event.isActive).toBe(false);
     expect(resOnce.event.nextRunAt).toBeNull();
   });
+
+  it('returns decrypted Scrape.do API key for internal n8n integration config', async () => {
+    const settingsService = {
+      getDecryptedValue: vi.fn().mockResolvedValue('scrapedo-secret-token'),
+    } as unknown as SettingsService;
+    const svc = new SchedulerService({} as unknown as PrismaService, settingsService);
+    const config = await svc.getN8nIntegrationConfig();
+    expect(config).toEqual({ scrapeDoApiKey: 'scrapedo-secret-token' });
+  });
 });

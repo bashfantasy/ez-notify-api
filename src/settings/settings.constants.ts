@@ -13,6 +13,7 @@ export const SETTING_KEYS = {
 
   N8N_INTERNAL_API_KEY: 'n8n.internal_api_key',
   N8N_TEST_WEBHOOK_URL: 'n8n.test_webhook_url',
+  N8N_SCRAPE_DO_API_KEY: 'n8n.scrape_do_api_key',
 
   LINE_BOT_CHANNEL_ACCESS_TOKEN: 'line_bot.channel_access_token',
   LINE_BOT_TARGET_USER_ID: 'line_bot.target_user_id',
@@ -128,6 +129,13 @@ export const SETTING_DEFINITIONS: SettingDefinition[] = [
     description: '設定頁點擊測試推播時呼叫的 n8n Webhook（建議填 k8s 內網 http://n8n.n8n.svc.cluster.local:5678/webhook/ez-notify-test）',
     isSecret: false,
     defaultPlain: 'http://n8n.n8n.svc.cluster.local:5678/webhook/ez-notify-test',
+  },
+  {
+    key: SETTING_KEYS.N8N_SCRAPE_DO_API_KEY,
+    category: 'n8n',
+    label: 'Scrape.do API Key',
+    description: '供 n8n 流程透過 k8s 內網（GET /api/v1/scheduler/n8n-config）動態讀取的 Scrape.do API Token',
+    isSecret: true,
   },
   {
     key: SETTING_KEYS.LINE_BOT_CHANNEL_ACCESS_TOKEN,
