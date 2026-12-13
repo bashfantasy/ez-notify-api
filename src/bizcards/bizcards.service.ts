@@ -23,6 +23,9 @@ export interface UpdateBizcardButtonInput {
 }
 
 export interface ImportBizcardPayload {
+  targetCardId?: string;
+  mode?: 'create' | 'overwrite' | 'legacy';
+  encodedDat?: string;
   slug?: string;
   name?: string;
   imgUrl?: string;
@@ -236,10 +239,15 @@ export class BizcardsService implements OnModuleInit {
     return this.list();
   }
 
-  async importCard(raw: ImportBizcardPayload | { encodedDat: string }) {
+  async importCard(raw: ImportBizcardPayload) {
+    const targetCardId =
+      typeof raw.targetCardId === 'string' && raw.targetCardId.trim()
+        ? raw.targetCardId.trim()
+        : undefined;
+    const mode = raw.mode;
     let payload: ImportBizcardPayload;
 
-    if ('encodedDat' in raw && typeof raw.encodedDat === 'string') {
+    if (typeof raw.encodedDat === 'string' && raw.encodedDat.trim()) {
       try {
         const decoded = decodeURI(
           Buffer.from(raw.encodedDat.trim(), 'base64').toString('utf8'),
@@ -249,72 +257,161 @@ export class BizcardsService implements OnModuleInit {
         throw new BadRequestException('Invalid legacy .dat base64 payload');
       }
     } else {
-      payload = raw as ImportBizcardPayload;
+      payload = raw;
     }
 
-    const slug = (payload.slug || payload.name || 'card1').trim();
-    if (!slug) {
-      throw new BadRequestException('Bizcard slug/name is required');
-    }
+    let card: { id: string; slug: string };
 
-    const existing = await this.prisma.bizcard.findUnique({ where: { slug } });
-    const card = existing
-      ? await this.prisma.bizcard.update({
+    if (targetCardId) {
+      const existing = await this.prisma.bizcard.findUnique({
+        where: { id: targetCardId },
+      });
+      if (!existing) {
+        throw new NotFoundException(`Bizcard ${targetCardId} not found`);
+      }
+      card = await this.prisma.bizcard.update({
+        where: { id: existing.id },
+        data: {
+          imgUrl:
+            payload.imgUrl !== undefined ? payload.imgUrl.trim() : existing.imgUrl,
+          headStr: payload.headStr ?? existing.headStr,
+          bodyStr: payload.bodyStr ?? existing.bodyStr,
+          headColor: payload.headColor ?? existing.headColor,
+          bodyColor: payload.bodyColor ?? existing.bodyColor,
+        },
+      });
+    } else if (mode === 'create') {
+      const existingList = await this.prisma.bizcard.findMany({
+        orderBy: { sortOrder: 'asc' },
+        select: { slug: true, sortOrder: true },
+      });
+      if (existingList.length >= MAX_BIZCARDS) {
+        throw new BadRequestException(
+          `最多只能建立 ${MAX_BIZCARDS} 張電子名片（LINE Flex Carousel 上限）`,
+        );
+      }
+      const usedSlugs = new Set(existingList.map((c) => c.slug));
+      let nextNum = existingList.length + 1;
+      while (usedSlugs.has(`card${nextNum}`)) {
+        nextNum++;
+      }
+      const nextSlug = `card${nextNum}`;
+      const maxOrder = existingList.reduce((m, c) => Math.max(m, c.sortOrder), 0);
+
+      card = await this.prisma.bizcard.create({
+        data: {
+          slug: nextSlug,
+          sortOrder: maxOrder + 1,
+          imgUrl: payload.imgUrl?.trim() ?? '',
+          headStr: payload.headStr?.trim() || `我的電子名片 ${nextNum}`,
+          bodyStr: payload.bodyStr ?? '',
+          headColor: payload.headColor ?? '#111111',
+          bodyColor: payload.bodyColor ?? '#555555',
+        },
+      });
+    } else {
+      const slug = (payload.slug || payload.name || 'card1').trim();
+      if (!slug) {
+        throw new BadRequestException('Bizcard slug/name is required');
+      }
+
+      const existing = await this.prisma.bizcard.findUnique({ where: { slug } });
+      if (existing) {
+        card = await this.prisma.bizcard.update({
           where: { id: existing.id },
           data: {
-            imgUrl: payload.imgUrl ?? existing.imgUrl,
+            imgUrl:
+              payload.imgUrl !== undefined ? payload.imgUrl.trim() : existing.imgUrl,
             headStr: payload.headStr ?? existing.headStr,
             bodyStr: payload.bodyStr ?? existing.bodyStr,
             headColor: payload.headColor ?? existing.headColor,
             bodyColor: payload.bodyColor ?? existing.bodyColor,
           },
-        })
-      : await this.prisma.bizcard.create({
+        });
+      } else {
+        const existingList = await this.prisma.bizcard.findMany({
+          orderBy: { sortOrder: 'asc' },
+          select: { sortOrder: true },
+        });
+        if (existingList.length >= MAX_BIZCARDS) {
+          throw new BadRequestException(
+            `最多只能建立 ${MAX_BIZCARDS} 張電子名片（LINE Flex Carousel 上限）`,
+          );
+        }
+        const maxOrder = existingList.reduce((m, c) => Math.max(m, c.sortOrder), 0);
+        card = await this.prisma.bizcard.create({
           data: {
             slug,
-            sortOrder: 99,
-            imgUrl: payload.imgUrl ?? '',
+            sortOrder: maxOrder + 1,
+            imgUrl: payload.imgUrl?.trim() ?? '',
             headStr: payload.headStr ?? slug,
             bodyStr: payload.bodyStr ?? '',
             headColor: payload.headColor ?? '#111111',
             bodyColor: payload.bodyColor ?? '#555555',
           },
         });
+      }
+    }
 
     const incomingButtons = payload.buttons ?? payload.btns ?? [];
-    for (let i = 0; i < incomingButtons.length; i++) {
-      const btn = incomingButtons[i];
-      const btnSlug = (btn.slug || btn.name || `btn${i + 1}`).trim();
+    const normalizedButtons = DEFAULT_BUTTONS.map((def, idx) => {
+      const btn = incomingButtons[idx];
+      if (!btn) {
+        return {
+          slug: def.slug,
+          sortOrder: idx + 1,
+          label: def.label,
+          value: def.value,
+          behavior: 'hide',
+          color: def.color,
+        };
+      }
+      const btnSlug = (btn.slug || btn.name || def.slug).trim() || def.slug;
       const behavior = ['url', 'phone', 'clipboard', 'hide'].includes(
         btn.behavior ?? '',
       )
         ? (btn.behavior as string)
         : 'hide';
+      return {
+        slug: btnSlug,
+        sortOrder: idx + 1,
+        label: btn.label ?? '',
+        value: btn.value ?? '',
+        behavior,
+        color: btn.color ?? def.color,
+      };
+    });
+
+    for (const btn of normalizedButtons) {
       await this.prisma.bizcardButton.upsert({
         where: {
           bizcardId_slug: {
             bizcardId: card.id,
-            slug: btnSlug,
+            slug: btn.slug,
           },
         },
         create: {
           bizcardId: card.id,
-          slug: btnSlug,
-          sortOrder: i + 1,
-          label: btn.label ?? '',
-          value: btn.value ?? '',
-          behavior,
-          color: btn.color ?? '#00B900',
+          slug: btn.slug,
+          sortOrder: btn.sortOrder,
+          label: btn.label,
+          value: btn.value,
+          behavior: btn.behavior,
+          color: btn.color,
         },
         update: {
-          label: btn.label ?? '',
-          value: btn.value ?? '',
-          behavior,
-          color: btn.color ?? '#00B900',
+          sortOrder: btn.sortOrder,
+          label: btn.label,
+          value: btn.value,
+          behavior: btn.behavior,
+          color: btn.color,
         },
       });
     }
 
-    return this.list();
+    const listResult = await this.list();
+    const importedCard =
+      listResult.bizcards.find((c) => c.id === card.id) ?? null;
+    return { ...listResult, importedCard };
   }
 }
