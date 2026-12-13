@@ -16,10 +16,10 @@ export class MediaController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: multer.memoryStorage(),
-      limits: { fileSize: 2 * 1024 * 1024 },
+      limits: { fileSize: 5 * 1024 * 1024 },
     }),
   )
   async upload(@UploadedFile() file: Express.Multer.File) {
-    return this.mediaService.uploadToImgBb(file);
+    return this.mediaService.upload(file);
   }
 }

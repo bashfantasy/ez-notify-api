@@ -5,6 +5,9 @@ export const SETTING_KEYS = {
   APP_TIMEZONE: 'app.timezone',
   APP_DEFAULT_CHANNELS: 'app.default_channels',
 
+  MEDIA_PROVIDER: 'media.provider',
+  IMAGEKIT_PRIVATE_KEY: 'imagekit.private_key',
+  IMAGEKIT_FOLDER: 'imagekit.folder',
   IMGBB_API_KEY: 'imgbb.api_key',
   LINK_PREVIEW_API_KEY: 'link_preview.api_key',
 
@@ -75,10 +78,33 @@ export const SETTING_DEFINITIONS: SettingDefinition[] = [
     defaultPlain: 'line',
   },
   {
+    key: SETTING_KEYS.MEDIA_PROVIDER,
+    category: 'integrations',
+    label: '圖片上傳圖床',
+    description: '選擇圖片上傳使用的圖床服務（推薦 ImageKit，免信用卡且對台灣／LINE 外連穩定）',
+    isSecret: false,
+    defaultPlain: 'imagekit',
+  },
+  {
+    key: SETTING_KEYS.IMAGEKIT_PRIVATE_KEY,
+    category: 'integrations',
+    label: 'ImageKit Private Key',
+    description: 'ImageKit 後台 Developer Options 的 Private Key（private_...），用於後端代理上傳圖片',
+    isSecret: true,
+  },
+  {
+    key: SETTING_KEYS.IMAGEKIT_FOLDER,
+    category: 'integrations',
+    label: 'ImageKit 儲存資料夾',
+    description: '圖片上傳至 ImageKit Media Library 的資料夾路徑（例如 /ez-notify）',
+    isSecret: false,
+    defaultPlain: '/ez-notify',
+  },
+  {
     key: SETTING_KEYS.IMGBB_API_KEY,
     category: 'integrations',
-    label: 'ImgBB API Key',
-    description: '後端代理圖片上傳至 ImgBB 圖床所使用的金鑰',
+    label: 'ImgBB API Key（備用圖床）',
+    description: '當圖床切換為 ImgBB 時所使用的 API Key',
     isSecret: true,
   },
   {
