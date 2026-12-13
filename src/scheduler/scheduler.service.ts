@@ -156,11 +156,22 @@ export class SchedulerService {
   }
 
   async getN8nIntegrationConfig() {
-    const scrapeDoApiKey = await this.settingsService.getDecryptedValue(
-      SETTING_KEYS.N8N_SCRAPE_DO_API_KEY,
-    );
+    const [scrapeDoApiKey, farmingLineBotToken, resendApiKey] =
+      await Promise.all([
+        this.settingsService.getDecryptedValue(
+          SETTING_KEYS.N8N_SCRAPE_DO_API_KEY,
+        ),
+        this.settingsService.getDecryptedValue(
+          SETTING_KEYS.N8N_FARMING_LINE_BOT_TOKEN,
+        ),
+        this.settingsService.getDecryptedValue(
+          SETTING_KEYS.EMAIL_RESEND_API_KEY,
+        ),
+      ]);
     return {
       scrapeDoApiKey: scrapeDoApiKey ?? null,
+      farmingLineBotToken: farmingLineBotToken ?? null,
+      resendApiKey: resendApiKey ?? null,
     };
   }
 }

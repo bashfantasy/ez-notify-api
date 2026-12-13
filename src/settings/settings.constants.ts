@@ -14,6 +14,7 @@ export const SETTING_KEYS = {
   N8N_INTERNAL_API_KEY: 'n8n.internal_api_key',
   N8N_TEST_WEBHOOK_URL: 'n8n.test_webhook_url',
   N8N_SCRAPE_DO_API_KEY: 'n8n.scrape_do_api_key',
+  N8N_FARMING_LINE_BOT_TOKEN: 'n8n.farming_line_bot_token',
 
   LINE_BOT_CHANNEL_ACCESS_TOKEN: 'line_bot.channel_access_token',
   LINE_BOT_TARGET_USER_ID: 'line_bot.target_user_id',
@@ -135,6 +136,13 @@ export const SETTING_DEFINITIONS: SettingDefinition[] = [
     category: 'n8n',
     label: 'Scrape.do API Key',
     description: '供 n8n 流程透過 k8s 內網（GET /api/v1/scheduler/n8n-config）動態讀取的 Scrape.do API Token',
+    isSecret: true,
+  },
+  {
+    key: SETTING_KEYS.N8N_FARMING_LINE_BOT_TOKEN,
+    category: 'n8n',
+    label: '農藥 Bot LINE Channel Access Token',
+    description: '供 n8n「農藥管理人員訓練課程通知」透過 k8s 內網動態讀取的 LINE Messaging API Token（未填時會退回使用 n8n 靜態 Credential）',
     isSecret: true,
   },
   {

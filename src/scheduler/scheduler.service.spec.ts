@@ -141,12 +141,21 @@ describe('SchedulerService', () => {
     expect(resOnce.event.nextRunAt).toBeNull();
   });
 
-  it('returns decrypted Scrape.do API key for internal n8n integration config', async () => {
+  it('returns decrypted integration keys for internal n8n config', async () => {
     const settingsService = {
-      getDecryptedValue: vi.fn().mockResolvedValue('scrapedo-secret-token'),
+      getDecryptedValue: vi.fn(async (key: string) => {
+        if (key === 'n8n.scrape_do_api_key') return 'scrapedo-secret-token';
+        if (key === 'n8n.farming_line_bot_token') return 'farming-line-token';
+        if (key === 'email.resend_api_key') return 're_test_key';
+        return null;
+      }),
     } as unknown as SettingsService;
     const svc = new SchedulerService({} as unknown as PrismaService, settingsService);
     const config = await svc.getN8nIntegrationConfig();
-    expect(config).toEqual({ scrapeDoApiKey: 'scrapedo-secret-token' });
+    expect(config).toEqual({
+      scrapeDoApiKey: 'scrapedo-secret-token',
+      farmingLineBotToken: 'farming-line-token',
+      resendApiKey: 're_test_key',
+    });
   });
 });
