@@ -1,8 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { SETTING_KEYS } from '../settings/settings.constants.js';
-import { buildEventFlexMessage } from '../events/flex-message.util.js';
+import {
+  buildEventFlexBubble,
+  buildEventFlexMessage,
+} from '../events/flex-message.util.js';
 import {
   computeNextRunAt,
   type RecurrenceKind,
@@ -16,10 +19,37 @@ export interface ReportDeliveryResultInput {
 
 @Injectable()
 export class SchedulerService {
+  private readonly logger = new Logger(SchedulerService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
   ) {}
+
+  private buildCustomizeCardName(
+    message: string,
+    scheduledFor: Date,
+    timezone: string,
+    fallbackDate: string,
+  ): string {
+    let localDate = fallbackDate;
+    try {
+      localDate = new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone || 'Asia/Taipei',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(scheduledFor);
+    } catch {
+      // Fallback to event startDate if timezone is invalid
+    }
+    const firstLine =
+      message
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .find((line) => line.length > 0) || '排程提醒';
+    return `[${localDate}] ${firstLine}`.slice(0, 160);
+  }
 
   async claimDueEvents(now: Date = new Date()) {
     const dueEvents = await this.prisma.scheduledEvent.findMany({
@@ -60,6 +90,33 @@ export class SchedulerService {
           message: ev.message,
           imgUrl: resolvedImgUrl,
         });
+
+        if (resolvedChannels.includes('line')) {
+          try {
+            const cardName = this.buildCustomizeCardName(
+              ev.message,
+              ev.nextRunAt,
+              ev.timezone,
+              ev.startDate,
+            );
+            const cleanBubble = buildEventFlexBubble({
+              message: ev.message,
+              imgUrl: resolvedImgUrl,
+            });
+            await this.prisma.customizeCard?.create({
+              data: {
+                name: cardName,
+                flexJson: cleanBubble as any,
+              },
+            });
+          } catch (saveErr: unknown) {
+            this.logger.warn(
+              `Failed to auto-save scheduled event ${ev.id} to customize_cards: ${
+                saveErr instanceof Error ? saveErr.message : String(saveErr)
+              }`,
+            );
+          }
+        }
 
         claimed.push({
           deliveryId: delivery.id,

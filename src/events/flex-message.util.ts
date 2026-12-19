@@ -4,7 +4,9 @@ export interface EventFlexInput {
   altText?: string;
 }
 
-export function buildEventFlexMessage(input: EventFlexInput) {
+export function buildEventFlexBubble(
+  input: Pick<EventFlexInput, 'message' | 'imgUrl'>,
+): Record<string, unknown> {
   const messageText = input.message.trim() || '排程提醒';
   const bubble: Record<string, unknown> = {
     type: 'bubble',
@@ -43,6 +45,12 @@ export function buildEventFlexMessage(input: EventFlexInput) {
       margin: 'none',
     };
   }
+
+  return bubble;
+}
+
+export function buildEventFlexMessage(input: EventFlexInput) {
+  const bubble = buildEventFlexBubble(input);
 
   const clipboardText = JSON.stringify(bubble);
   (bubble['body'] as Record<string, unknown>)['action'] = {
